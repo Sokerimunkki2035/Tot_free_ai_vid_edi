@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Frisbeegolf highlight -etsintä</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 1rem;
+      background: #111;
+      color: #eee;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-bottom: 0.5rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 1rem;
+    }
+    video {
+      width: 100%;
+      max-height: 60vh;
+      background: #000;
+    }
+    .controls, .highlight-form, .highlight-list, .file-load {
+      background: #1b1b1b;
+      padding: 0.75rem;
+      border-radius: 6px;
+      margin-top: 0.5rem;
+    }
+    label {
+      font-size: 0.85rem;
+      opacity: 0.9;
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 0.3rem 0.4rem;
+      margin-top: 0.2rem;
+      margin-bottom: 0.4rem;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #111;
+      color: #eee;
+    }
+    button {
+      cursor: pointer;
+      border-radius: 4px;
+      border: none;
+      padding: 0.35rem 0.7rem;
+      margin-right: 0.3rem;
+      margin-top: 0.2rem;
+      font-size: 0.85rem;
+      background: #3b82f6;
+      color: white;
+    }
+    button.secondary {
+      background: #374151;
+    }
+    button.danger {
+      background: #b91c1c;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .highlight-item {
+      border-bottom: 1px solid #333;
+      padding: 0.4rem 0;
+      font-size: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .highlight-meta {
+      flex: 1;
+    }
+    .time {
+      font-family: monospace;
+      color: #a5b4fc;
+    }
+    .tag {
+      background: #4b5563;
+      border-radius: 999px;
+      padding: 0.1rem 0.5rem;
+      font-size: 0.75rem;
+      margin-left: 0.3rem;
+    }
+    .small {
+      font-size: 0.75rem;
+      opacity: 0.8;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .top-bar span {
+      font-size: 0.8rem;
+      opacity: 0.8;
+    }
+    @media (max-width: 800px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <h1>Frisbeegolf highlight -etsintä (oma käyttö)</h1>
+    <span class="small">Kaikki tapahtuu selaimessa, ei mitään pilveen.</span>
+  </div>
+
+  <div class="file-load">
+    <label for="videoFile">Lataa TikTok-live / video tiedostosta:</label><br />
+    <input type="file" id="videoFile" accept="video/*" />
+    <span id="videoName" class="small"></span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <video id="video" controls></video>
+
+      <div class="controls">
+        <button id="back5">-5s</button>
+        <button id="forward5">+5s</button>
+        <button id="setStart" class="secondary">Aseta alku = nykyinen aika</button>
+        <button id="setEnd" class="secondary">Aseta loppu = nykyinen aika</button>
+        <button id="detectSpinsBtn" class="secondary">Etsi pyörähdykset automaattisesti</button>
+        <span class="small">
+          Nykyinen aika: <span id="currentTime">0.00</span>s /
+          <span id="duration">0.00</span>s
+        </span>
+      </div>
+
+      <div class="highlight-form">
+        <h2 style="font-size:1rem;margin-top:0;">Uusi highlight</h2>
+        <label>Alku (sekunteina):</label>
+        <input type="number" id="startInput" step="0.01" min="0" />
+        <label>Loppu (sekunteina):</label>
+        <input type="number" id="endInput" step="0.01" min="0" />
+        <label>Kuvaus / tagi (esim. “spin”, “ace”, “fail”):</label>
+        <input type="text" id="labelInput" placeholder="Valinnainen" />
+        <button id="addHighlight">Lisää highlight</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="highlight-list">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+          <h2 style="font-size:1rem;margin:0;">Highlightit</h2>
+          <div>
+            <button id="exportJson" class="secondary">Vie JSON</button>
+            <button id="importJsonBtn" class="secondary">Tuo JSON</button>
+            <input type="file" id="importJsonFile" accept="application/json" style="display:none;" />
+          </div>
+        </div>
+
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Etsi highlightteja (tagi/teksti)"
+          style="width:100%;padding:0.4rem;margin-top:0.5rem;border-radius:4px;border:1px solid #444;background:#111;color:#eee;"
+        />
+
+        <div id="highlightsContainer" class="small" style="margin-top:0.5rem;">
+          Ei highlightteja vielä.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const videoFileInput = document.getElementById('videoFile');
+    const videoNameSpan = document.getElementById('videoName');
+    const currentTimeSpan = document.getElementById('currentTime');
+    const durationSpan = document.getElementById('duration');
+
+    const back5Btn = document.getElementById('back5');
+    const forward5Btn = document.getElementById('forward5');
+    const setStartBtn = document.getElementById('setStart');
+    const setEndBtn = document.getElementById('setEnd');
+
+    const startInput = document.getElementById('startInput');
+    const endInput = document.getElementById('endInput');
+    const labelInput = document.getElementById('labelInput');
+    const addHighlightBtn = document.getElementById('addHighlight');
+
+    const highlightsContainer = document.getElementById('highlightsContainer');
+    const exportJsonBtn = document.getElementById('exportJson');
+    const importJsonBtn = document.getElementById('importJsonBtn');
+    const importJsonFile = document.getElementById('importJsonFile');
+    const searchInput = document.getElementById('searchInput');
+    const detectSpinsBtn = document.getElementById('detectSpinsBtn');
+
+    let highlights = [];
+    let videoUrl = null;
+
+    function formatTime(t) {
+      if (isNaN(t)) return '0.00';
+      return t.toFixed(2);
+    }
+
+    video.addEventListener('timeupdate', () => {
+      currentTimeSpan.textContent = formatTime(video.currentTime);
+    });
+
+    video.addEventListener('loadedmetadata', () => {
+      durationSpan.textContent = formatTime(video.duration);
+    });
+
+    videoFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (videoUrl) {
+        URL.revokeObjectURL(videoUrl);
+      }
+      videoUrl = URL.createObjectURL(file);
+      video.src = videoUrl;
+      videoNameSpan.textContent = 'Ladattu: ' + file.name;
+      highlights = [];
+      renderHighlights();
+    });
+
+    back5Btn.addEventListener('click', () => {
+      video.currentTime = Math.max(0, video.currentTime - 5);
+    });
+
+    forward5Btn.addEventListener('click', () => {
+      if (!isNaN(video.duration)) {
+        video.currentTime = Math.min(video.duration, video.currentTime + 5);
+      }
+    });
+
+    setStartBtn.addEventListener('click', () => {
+      startInput.value = video.currentTime.toFixed(2);
+    });
+
+    setEndBtn.addEventListener('click', () => {
+      endInput.value = video.currentTime.toFixed(2);
+    });
+
+    addHighlightBtn.addEventListener('click', () => {
+      const start = parseFloat(startInput.value);
+      const end = parseFloat(endInput.value);
+      const label = labelInput.value.trim();
+
+      if (isNaN(start) || isNaN(end)) {
+        alert('Alku ja loppu pitää olla numeroita.');
+        return;
+      }
+      if (end <= start) {
+        alert('Loppuajan pitää olla suurempi kuin alkuajan.');
+        return;
+      }
+      if (!isNaN(video.duration) && (start < 0 || end > video.duration)) {
+        if (!confirm('Highlight menee videon rajan yli. Lisätäänkö silti?')) {
+          return;
+        }
+      }
+
+      highlights.push({ start, end, label });
+      highlights.sort((a, b) => a.start - b.start);
+      renderHighlights(searchInput.value.trim().toLowerCase());
+
+      startInput.value = '';
+      endInput.value = '';
+      labelInput.value = '';
+    });
+
+    function renderHighlights(filter = "") {
+      if (!highlights.length) {
+        highlightsContainer.textContent = 'Ei highlightteja vielä.';
+        return;
+      }
+
+      const filtered = filter
+        ? highlights.filter(h => (h.label || "").toLowerCase().includes(filter))
+        : highlights;
+
+      if (!filtered.length) {
+        highlightsContainer.textContent = 'Ei osumia haulla.';
+        return;
+      }
+
+      highlightsContainer.innerHTML = '';
+      filtered.forEach((h) => {
+        const div = document.createElement('div');
+        div.className = 'highlight-item';
+
+        const meta = document.createElement('div');
+        meta.className = 'highlight-meta';
+        meta.innerHTML =
+          '<span class="time">' +
+          formatTime(h.start) +
+          's - ' +
+          formatTime(h.end) +
+          's</span>' +
+          (h.label ? '<span class="tag">' + escapeHtml(h.label) + '</span>' : '');
+
+        const actions = document.createElement('div');
+
+        const jumpBtn = document.createElement('button');
+        jumpBtn.textContent = 'Hyppää';
+        jumpBtn.className = 'secondary';
+        jumpBtn.addEventListener('click', () => {
+          video.currentTime = h.start;
+          video.play();
+        });
+
+        const trimBtn = document.createElement('button');
+        trimBtn.textContent = 'Rajaa tähän';
+        trimBtn.className = 'secondary';
+        trimBtn.addEventListener('click', () => {
+          startInput.value = h.start.toFixed(2);
+          endInput.value = h.end.toFixed(2);
+        });
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.textContent = 'Poista';
+        deleteBtn.className = 'danger';
+        deleteBtn.addEventListener('click', () => {
+          if (confirm('Poistetaanko tämä highlight?')) {
+            const realIndex = highlights.indexOf(h);
+            if (realIndex !== -1) {
+              highlights.splice(realIndex, 1);
+            }
+            renderHighlights(filter);
+          }
+        });
+
+        actions.appendChild(jumpBtn);
+        actions.appendChild(trimBtn);
+        actions.appendChild(deleteBtn);
+
+        div.appendChild(meta);
+        div.appendChild(actions);
+        highlightsContainer.appendChild(div);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    exportJsonBtn.addEventListener('click', () => {
+      const data = {
+        highlights,
+        createdAt: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'highlights.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    importJsonBtn.addEventListener('click', () => {
+      importJsonFile.click();
+    });
+
+    importJsonFile.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (Array.isArray(data.highlights)) {
+            highlights = data.highlights
+              .filter(h => typeof h.start === 'number' && typeof h.end === 'number')
+              .map(h => ({
+                start: h.start,
+                end: h.end,
+                label: typeof h.label === 'string' ? h.label : ''
+              }))
+              .sort((a, b) => a.start - b.start);
+            renderHighlights(searchInput.value.trim().toLowerCase());
+          } else {
+            alert('JSON ei näytä sisältävän highlight-listaa.');
+          }
+        } catch (err) {
+          alert('Virhe JSON-tiedoston lukemisessa.');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    searchInput.addEventListener('input', () => {
+      renderHighlights(searchInput.value.trim().toLowerCase());
+    });
+
+    async function detectSpins() {
+      if (!video.duration || video.duration === Infinity) {
+        alert("Lataa video ensin.");
+        return;
+      }
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const sampleRate = 10; // 10 kertaa sekunnissa
+      const threshold = 25;  // liikkeen herkkyys (voit säätää)
+      const minGap = 1.0;    // vähintään 1 sekunnin väli löydöille
+
+      canvas.width = 320;
+      canvas.height = 180;
+
+      let lastFrame = null;
+      let lastDetected = -999;
+
+      const originalPaused = video.paused;
+      const originalTime = video.currentTime;
+
+      for (let t = 0; t < video.duration; t += 1 / sampleRate) {
+        video.currentTime = t;
+
+        await new Promise(res => {
+          video.onseeked = () => res();
+        });
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+        if (lastFrame) {
+          let diff = 0;
+          for (let i = 0; i < frame.length; i += 4) {
+            const d =
+              Math.abs(frame[i] - lastFrame[i]) +
+              Math.abs(frame[i + 1] - lastFrame[i + 1]) +
+              Math.abs(frame[i + 2] - lastFrame[i + 2]);
+            diff += d;
+          }
+
+          const avgDiff = diff / (canvas.width * canvas.height);
+
+          if (avgDiff > threshold && t - lastDetected > minGap) {
+            highlights.push({
+              start: Math.max(0, t - 0.3),
+              end: Math.min(video.duration, t + 0.3),
+              label: "spin-detect"
+            });
+            lastDetected = t;
+          }
+        }
+
+        lastFrame = frame;
+      }
+
+      highlights.sort((a, b) => a.start - b.start);
+      renderHighlights(searchInput.value.trim().toLowerCase());
+
+      video.currentTime = originalTime;
+      if (!originalPaused) video.play();
+
+      alert("Pyörähdykset analysoitu!");
+    }
+
+    detectSpinsBtn.addEventListener('click', detectSpins);
+  </script>
+</body>
+</html>
